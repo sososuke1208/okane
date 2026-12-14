@@ -396,7 +396,7 @@ for(const id of ['cN','cH'])$(id).oninput=calcShift;
 $('cW').oninput=ev=>{calcShift();st.wage=num(ev.target.value);saveSt()};
 $('seed').onclick=()=>{st=mk();exps=[];saveSt();render();$('settings').scrollIntoView()};
 const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const dec=t=>{t=String(t).trim().replace(/^.*#d=/,'').replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(decodeURIComponent(escape(atob(t))))};
+const dec=t=>{t=String(t).replace(/\s+/g,'').replace(/^.*#d=/,'').replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(decodeURIComponent(escape(atob(t))))};
 const valid=o=>o&&o.st&&o.st.snap&&Array.isArray(o.st.incomes)&&Array.isArray(o.exps);
 function load(o){st=o.st;exps=o.exps.map(e=>({...e,amt:num(e.amt)}));lsSet();render();renderSettings()}
 $('impB').onclick=()=>{try{const o=dec($('impT').value);if(!valid(o))throw 0;load(o)}catch(e){$('impMsg').textContent='コードを読み取れませんでした。全部コピーできているか確認してください。'}};
@@ -408,7 +408,8 @@ $('dlB').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjec
 const cached=lsGet();
 if(cached&&cached.st){st=cached.st;exps=cached.exps||[];render()}else{$('app').style.display='none'}
 setInterval(()=>{if(st&&$('aDate').value<today()&&document.activeElement!==$('aDate'))$('aDate').value=today();if(st&&!$('settings').contains(document.activeElement))render()},60000);
-if(!st&&location.hash.startsWith('#d=')){try{const o=dec(location.hash);if(valid(o))load(o)}catch(e){}}
+function fromHash(){if(!st&&location.hash.startsWith('#d=')){try{const o=dec(location.hash);if(valid(o)){load(o);$('empty').style.display='none';$('status').textContent='この端末に保存済み'}}catch(e){$('impMsg').textContent='リンクのデータを読み取れませんでした。下の欄にコードを貼り付けてください。'}}}
+fromHash();addEventListener('hashchange',fromHash);
 if(st){$('status').textContent='この端末に保存済み'}else{$('status').textContent='';$('empty').style.display=''}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
