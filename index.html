@@ -142,6 +142,22 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
   <p class="note">バーは口座の見込み残高、オレンジの線は守りたい最低残高です。カード払いで記録した分は、その月の引き落とし額に自動で足されます。</p>
 </section>
 
+<section id="shiftS">
+  <h2>シフト</h2>
+  <form id="shF" class="edit" style="border:0;padding-top:0">
+    <div><label for="shD">日付</label><input id="shD" type="date"></div>
+    <div><label for="shA">開始</label><input id="shA" type="time" value="18:00"></div>
+    <div><label for="shB">終了</label><input id="shB" type="time" value="22:00"></div>
+    <div><button class="go" type="submit" style="width:100%">追加</button></div>
+  </form>
+  <div class="edit" style="border:0;padding-top:0">
+    <div><label for="cW">時給</label><input id="cW" class="num" inputmode="numeric"></div>
+    <div><label for="nR">22時以降の倍率</label><input id="nR" class="num" inputmode="decimal"></div>
+  </div>
+  <div id="shL"></div>
+  <p class="note">終了が0時を過ぎるときはそのまま入れてください(例: 17:00〜0:15)。22時〜翌5時が割増になります。月ごとの合計が、翌月15日の給料見込みに自動で入ります。</p>
+</section>
+
 <section>
   <h2>記録の履歴</h2>
   <div id="hist"></div>
@@ -166,12 +182,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <summary>給料の見込み</summary>
     <div id="incL"></div>
     <button class="sm" type="button" id="incAdd" style="margin-top:8px">給料を追加</button>
-    <div class="edit" style="border:0">
-      <div><label for="cN">シフト回数</label><input id="cN" inputmode="numeric" placeholder="10"></div>
-      <div><label for="cH">1回の時間</label><input id="cH" inputmode="decimal" value="4"></div>
-      <div><label for="cW">時給</label><input id="cW" inputmode="numeric"></div>
-      <div><label>見込み額</label><strong class="num" id="cOut" style="display:block;padding:10px 0">—</strong></div>
-    </div>
+    <p class="note">シフトを記録した月の給料は、下の「シフト」から自動で計算されます(毎月15日入金)。</p>
   </details>
 
   <details>
@@ -318,7 +329,7 @@ function render(){
   const minB=Math.min(c.bankStart,...rows.filter(r=>!r.out).map(r=>r.bal));
   $('tlNote').textContent=`口座の今の見込み ${yen(c.bankStart)} → 期間中の最低 ${yen(minB)}(財布やカードで使った分は含まず)`;
   $('tl').innerHTML=rows.length?rows.map(r=>`<li class="${r.out?'out':''}"><span class="d num">${md(r.date)}<small style="display:block;font-weight:400;color:var(--sub);font-size:12px">${wd(r.date)}</small></span><span class="m">${esc(r.label)}<small>${esc(r.memo)}${r.out?' · 期間外':''}</small></span><span class="v num ${r.v>0?'plus':'minus'}">${r.v>0?'+':''}${yen(r.v)}<small style="display:block;color:var(--sub);font-size:12px">残 ${yen(r.bal)}</small></span>${r.out?'':`<span class="bal"><i class="${r.bal<st.floor?'low':''}" style="width:${Math.max(0,r.bal/bmax*100)}%"></i><b style="left:${st.floor/bmax*100}%"></b></span>`}</li>`).join(''):'<li><span></span><span class="m">予定はありません</span><span></span></li>';
-  renderHist();
+  renderHist();renderShifts();
   // breakdown
   $('brk').innerHTML=[
     [`財布+口座(${md(st.snap.date)}時点)`,st.snap.wallet+st.snap.bank],
@@ -364,9 +375,25 @@ function renderSettings(){
   listEditor($('subL'),st.subs,[{k:'name',l:'名前'},{k:'amt',l:'月額',type:'num'},{k:'day',l:'支払日(毎月)',type:'num'}],save);
   $('subsIn').checked=!!st.subsIn;
   $('gStart').value=st.start;$('gEnd').value=st.end;$('gFloor').value=st.floor;
-  $('cW').value=st.wage;calcShift();
 }
-function calcShift(){const v=num($('cN').value)*num($('cH').value)*num($('cW').value);$('cOut').textContent=v?yen(v):'—'}
+const toMin=t=>{const [h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
+const hrs=m=>(Math.round(m/60*100)/100)+'時間';
+function shiftPay(x){let a=toMin(x.start),b=toMin(x.end);if(b<=a)b+=1440;const night=Math.max(0,Math.min(b,1740)-Math.max(a,1320))+Math.max(0,Math.min(b,300)-a);const w=st.wage||1200,r=st.nightRate||1.25;return {m:b-a,n:night,pay:Math.round(((b-a-night)*w+night*w*r)/60)}}
+function syncShifts(){
+  const by={};for(const x of st.shifts||[]){const k=x.date.slice(0,7);const p=shiftPay(x);(by[k]??={m:0,n:0,pay:0});by[k].m+=p.m;by[k].n+=p.n;by[k].pay+=p.pay}
+  for(const [k,v] of Object.entries(by)){const [y,mo]=k.split('-').map(Number);const memo=`${mo}月分(シフト${hrs(v.m)}、うち22時以降${hrs(v.n)})`;
+    let inc=st.incomes.find(i=>i.month===k);
+    if(!inc){inc={id:uid(),date:ymd(new Date(y,mo,15)),amt:0,memo:'',month:k};st.incomes.push(inc);st.incomes.sort((a,b)=>a.date<b.date?-1:1)}
+    inc.amt=Math.max(inc.est||0,v.pay);inc.memo=memo+(inc.est>v.pay?` · 見込み${yen(inc.est)}を使用中`:'')}
+}
+function renderShifts(){
+  const list=[...(st.shifts||[])].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
+  const by={};for(const x of list)(by[x.date.slice(0,7)]??=[]).push(x);
+  $('shL').innerHTML=Object.keys(by).length?Object.entries(by).map(([k,xs])=>{const ps=xs.map(shiftPay);const [y,mo]=k.split('-');
+    return `<div class="day"><h3><span>${+mo}月 ${hrs(sum(ps.map(p=>p.m)))}(22時以降 ${hrs(sum(ps.map(p=>p.n)))})</span><span class="num">${yen(sum(ps.map(p=>p.pay)))}</span></h3>${xs.map((x,i)=>`<div class="ex"><span class="num">${md(x.date)}(${wd(x.date)}) ${esc(x.start)}〜${esc(x.end)}<small>${hrs(ps[i].m)}${ps[i].n?' · 割増'+hrs(ps[i].n):''}</small></span><strong class="num">${yen(ps[i].pay)}</strong><button class="sm" type="button" data-sd="${esc(x.id)}">削除</button></div>`).join('')}</div>`}).join(''):'<p class="note">まだシフトはありません。</p>';
+  if(document.activeElement!==$('cW'))$('cW').value=st.wage||1200;
+  if(document.activeElement!==$('nR'))$('nR').value=st.nightRate||1.25;
+}
 
 /* ---------- persistence ---------- */
 let wq=Promise.resolve(),stTimer=null;
@@ -392,8 +419,12 @@ $('debAdd').onclick=()=>{st.debits.push({id:uid(),date:today(),card:'rakuten',am
 $('subAdd').onclick=()=>{st.subs.push({id:uid(),name:'',amt:0,day:1});saveSt();renderSettings();render()};
 $('subsIn').onchange=ev=>{st.subsIn=ev.target.checked;saveSt();render()};
 for(const [id,k,f] of [['gStart','start',v=>v],['gEnd','end',v=>v],['gFloor','floor',num]])$(id).onchange=ev=>{if(!ev.target.value)return;st[k]=f(ev.target.value);saveSt();render()};
-for(const id of ['cN','cH'])$(id).oninput=calcShift;
-$('cW').oninput=ev=>{calcShift();st.wage=num(ev.target.value);saveSt()};
+const shChange=()=>{syncShifts();saveSt();renderSettings();render()};
+$('shD').value=today();
+$('shF').onsubmit=ev=>{ev.preventDefault();if(!st)return;const d=$('shD').value,a=$('shA').value,b=$('shB').value;if(!d||!a||!b)return;(st.shifts??=[]).push({id:uid(),date:d,start:a,end:b});shChange();toast('シフトを追加しました')};
+$('shL').onclick=ev=>{const id=ev.target.dataset.sd;if(!id)return;const i=st.shifts.findIndex(x=>x.id===id);const x=st.shifts.splice(i,1)[0];shChange();toast('削除しました',()=>{st.shifts.push(x);shChange()})};
+$('cW').onchange=ev=>{const v=num(ev.target.value);if(v>0){st.wage=v;shChange()}};
+$('nR').onchange=ev=>{const v=num(ev.target.value);if(v>=1){st.nightRate=v;shChange()}};
 $('seed').onclick=()=>{st=mk();exps=[];saveSt();render();$('settings').scrollIntoView()};
 const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const dec=t=>{t=String(t).replace(/\s+/g,'').replace(/^.*#d=/,'').replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(decodeURIComponent(escape(atob(t))))};
