@@ -241,6 +241,8 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <label for="impT2" style="margin-top:10px">コードから復元(今のデータは置き換わります)</label>
     <textarea id="impT2" rows="3" style="width:100%;font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)"></textarea>
     <button class="sm" type="button" id="impB2" style="margin-top:6px">復元する</button>
+    <button class="sm" type="button" id="prevB" style="margin-top:6px;display:none">復元する前のデータに戻す</button>
+    <p class="note">復元する前のデータは1回分だけこの端末に残ります。</p>
   </details>
 
   <details>
@@ -492,7 +494,9 @@ const dec=t=>{t=String(t).replace(/\s+/g,'').replace(/^.*#d=/,'').replace(/-/g,'
 const valid=o=>o&&o.st&&o.st.snap&&Array.isArray(o.st.incomes)&&Array.isArray(o.exps);
 function load(o){st=o.st;exps=o.exps.map(e=>({...e,amt:num(e.amt)}));lsSet();render();renderSettings()}
 $('impB').onclick=()=>{try{const o=dec($('impT').value);if(!valid(o))throw 0;load(o)}catch(e){$('impMsg').textContent='コードを読み取れませんでした。全部コピーできているか確認してください。'}};
-$('impB2').onclick=()=>{try{const o=dec($('impT2').value);if(!valid(o))throw 0;const old={st,exps};load(o);$('impT2').value='';toast('復元しました',()=>load(old))}catch(e){toast('コードを読み取れませんでした')}};
+$('impB2').onclick=()=>{try{const o=dec($('impT2').value);if(!valid(o))throw 0;const old={st,exps};try{localStorage.setItem('okane-prev',JSON.stringify({...old,saved:Date.now()}))}catch(e){};load(o);$('prevB').style.display='';$('impT2').value='';toast('復元しました',()=>load(old))}catch(e){toast('コードを読み取れませんでした')}};
+try{if(localStorage.getItem('okane-prev'))$('prevB').style.display=''}catch(e){}
+$('prevB').onclick=()=>{let o=null;try{o=JSON.parse(localStorage.getItem('okane-prev'))}catch(e){}if(!valid(o)){toast('戻せるデータがありません');return}const cur={st,exps};load(o);try{localStorage.setItem('okane-prev',JSON.stringify({...cur,saved:Date.now()}))}catch(e){}toast('復元する前のデータに戻しました')};
 $('expB').onclick=async()=>{const code=enc({st,exps});$('expT').value=code;$('expT').style.display='';try{await navigator.clipboard.writeText(code);toast('コピーしました')}catch(e){$('expT').select();toast('下のコードを長押ししてコピーしてください')}};
 $('dlB').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({st,exps})],{type:'application/json'}));a.download='okane-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 
