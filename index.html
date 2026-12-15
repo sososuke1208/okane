@@ -121,12 +121,37 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
       <div><label for="aAmt">金額(円)</label><input id="aAmt" class="amt num" inputmode="numeric" placeholder="0" autocomplete="off"></div>
       <div><label for="aMemo">メモ</label><input id="aMemo" placeholder="昼ごはん など" autocomplete="off"></div>
     </div>
-    <div><label>支払い方法</label><div class="seg" id="aPay"></div></div>
+    <div><label>支払い方法</label><div class="seg" id="aPay"></div><p class="note" id="aHint" style="display:none"></p></div>
     <div class="row r2">
       <div><label for="aDate">日付</label><input id="aDate" type="date"></div>
       <div style="align-self:end"><button class="go" type="submit" style="width:100%">記録する</button></div>
     </div>
   </form>
+</section>
+
+<section id="alS">
+  <h2>仕送り枠(Westerカード)</h2>
+  <p class="note" id="alCyc" style="margin:0 0 6px"></p>
+  <div class="lab" style="font-size:15px;color:var(--sub)">あと使える枠</div>
+  <div class="num" id="alLeft" style="font-size:44px;font-weight:700;line-height:1.1">—</div>
+  <div class="scale" aria-hidden="true"><i id="alBar"></i></div>
+  <div class="scalecap"><span id="alUsed"></span><span id="alLim"></span></div>
+  <p id="alWarn" style="margin:8px 0 0;font-weight:500"></p>
+  <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:6px">
+    <div><span>この期間の貯金見込み</span><strong class="num" id="alSave">—</strong></div>
+    <div><span>これまでの仕送り貯金</span><strong class="num" id="alTot">—</strong></div>
+  </div>
+  <p class="note">枠の中で使った分は仕送りで払うので、毎日の予算からは引きません。使わなかった分は貯金になり、次の期間には繰り越しません。</p>
+  <details>
+    <summary>仕送りの設定</summary>
+    <label class="chk"><input type="checkbox" id="alOn"> 仕送り枠を使う</label>
+    <div class="edit" style="border:0">
+      <div><label for="alAmt">毎月の仕送り</label><input id="alAmt" class="num" inputmode="numeric"></div>
+      <div><label for="alDay">入金日(毎月)</label><input id="alDay" class="num" inputmode="numeric"></div>
+    </div>
+    <label>月ごとの仕送り額(入らない月は0に)</label>
+    <div class="edit" style="border:0" id="alOv"></div>
+  </details>
 </section>
 
 <section>
@@ -265,11 +290,15 @@ function billFor(e){
   const last=new Date(d.getFullYear(),pm+1,0).getDate();
   return ymd(new Date(d.getFullYear(),pm,Math.min(c.pay,last)));
 }
+const defAllow=()=>({on:true,card:'wester',amt:20000,day:1,over:{'2027-01':0}});
+const allowFor=ym=>{const a=st.allow;if(!a||!a.on)return 0;const o=a.over&&a.over[ym];return o!=null&&o!==''?num(o):num(a.amt)};
+const ymAdd=(ym,n)=>{const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+function cycleOf(date){const c=st.cards[st.allow.card];const b=billFor({pay:st.allow.card,date});const k=b.slice(0,7);const close=new Date(parse(b).getFullYear(),parse(b).getMonth()-1,c.close||new Date(parse(b).getFullYear(),parse(b).getMonth(),0).getDate());const from=new Date(close);from.setMonth(from.getMonth()-1);from.setDate(from.getDate()+1);return {k,bill:b,from:ymd(from),to:ymd(close),pay:k+'-'+pad(Math.min(st.allow.day||1,28))}}
 function calc(){
   const T=today(),sd=st.snap.date,end=st.end,sat=st.snap.at;
   const inWin=s=>s>sd&&s<=end;
   const debs=st.debits.map(d=>({...d,extra:0,n:0}));
-  let cardOut=0;
+  let cardOut=0;const al=st.allow,U={},TW={};
   for(const e of exps){
     if(!isCard(e)||e.date<st.start)continue;
     const b=billFor(e);
@@ -277,27 +306,32 @@ function calc(){
     if(!d){d={id:'v'+e.pay+b,date:b,card:e.pay,amt:0,memo:'',fixed:false,virtual:true,extra:0,n:0};debs.push(d)}
     if(!d.fixed){d.extra+=e.amt;d.n++}
     if(d.date>end)cardOut+=d.fixed?0:e.amt;
+    if(e.pay===al.card){const k=b.slice(0,7);U[k]=(U[k]||0)+e.amt;if(e.date===T)TW[k]=(TW[k]||0)+e.amt}
   }
+  for(const k of Object.keys(U)){const A=allowFor(k),f=Math.min(U[k],A);if(!f)continue;const d=debs.find(x=>x.card===al.card&&x.date.slice(0,7)===k);if(!d)continue;d.fund=f;if(d.date>end&&!d.fixed)cardOut-=f}
   debs.sort((a,b)=>a.date<b.date?-1:1);
   const inc=sum(st.incomes.filter(i=>inWin(i.date)).map(i=>i.amt));
-  const deb=sum(debs.filter(d=>inWin(d.date)).map(d=>d.amt+d.extra));
+  const deb=sum(debs.filter(d=>inWin(d.date)).map(d=>d.amt+d.extra-(d.fund||0)));
+  const fundIn=sum(debs.filter(d=>inWin(d.date)).map(d=>d.fund||0));
   const cash=sum(exps.filter(e=>!isCard(e)&&(e.at||0)>sat).map(e=>e.amt));
   let subs=0;
   if(st.subsIn){for(const s of st.subs){let d=parse(sd);d.setDate(1);while(ymd(d)<=end){const x=new Date(d.getFullYear(),d.getMonth(),Math.min(s.day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));if(inWin(ymd(x)))subs+=s.amt;d.setMonth(d.getMonth()+1)}}}
   const rem=st.snap.wallet+st.snap.bank+inc-deb-st.floor-cash-cardOut-subs;
-  const tSpent=sum(exps.filter(e=>e.date===T).map(e=>e.amt));
+  const tAll=sum(exps.filter(e=>e.date===T).map(e=>e.amt));
+  const tSpent=tAll-sum(Object.keys(TW).map(k=>TW[k]-Math.min(TW[k],Math.max(0,U[k]-allowFor(k)))));
   const from=T<st.start?st.start:T;
   const days=T>end?0:diff(from,end)+1;
   const per=days?Math.floor((rem+(T<st.start?0:tSpent))/days):0;
   const left=per-(T<st.start?0:tSpent);
   const tmr=days>1?Math.floor(rem/(days-1)):0;
   const bankStart=st.snap.bank-sum(exps.filter(e=>e.pay==='bank'&&(e.at||0)>sat).map(e=>e.amt));
-  return {T,debs,inc,deb,cash,cardOut,subs,rem,tSpent,days,per,left,tmr,bankStart,inWin};
+  return {T,debs,inc,deb,cash,cardOut,subs,rem,tSpent,tAll,days,per,left,tmr,bankStart,inWin,U,fundIn};
 }
 
 /* ---------- render ---------- */
 function render(){
   if(!st)return;
+  if(!st.allow)st.allow=defAllow();
   $('app').style.display='';$('empty').style.display='none';
   const c=calc();
   // hero
@@ -309,7 +343,7 @@ function render(){
   $('bar').style.width=Math.min(100,c.tSpent/max*100)+'%';
   $('bar').classList.toggle('over',c.tSpent>c.per);
   $('mark').style.left='calc('+Math.min(100,Math.max(0,c.per/max*100))+'% - 2px)';
-  $('capL').textContent='今日使った '+yen(c.tSpent);
+  $('capL').textContent='今日使った '+yen(c.tSpent)+(c.tAll>c.tSpent?`(仕送り枠 ${yen(c.tAll-c.tSpent)} は除く)`:'');
   $('capR').textContent='今日の目安 '+yen(c.per);
   $('sRem').textContent=yen(c.rem);
   $('sDays').textContent=c.days+'日';
@@ -321,19 +355,20 @@ function render(){
   $('week').innerHTML=days.map((d,i)=>`<div title="${md(d)} ${yen(tot[i])}"><i class="${tot[i]>c.per?'over':''}" style="height:${tot[i]/wmax*72}px"></i><span>${md(d)}</span></div>`).join('');
   $('weekLine').style.bottom=(18+c.per/wmax*72)+'px';
   // timeline
-  const ev=[...st.incomes.filter(i=>i.date>st.snap.date).map(i=>({date:i.date,label:'給料',memo:i.memo,v:i.amt})),
-    ...c.debs.filter(d=>d.date>st.snap.date).map(d=>({date:d.date,label:(st.cards[d.card]?.name||d.card)+' 引き落とし',memo:[d.memo,d.extra?`うちサイト記録分 ${d.n}件 +${yen(d.extra)}`:'',d.fixed?'確定':'見込み'].filter(Boolean).join(' · '),v:-(d.amt+d.extra)}))]
+  const alEv=[];if(st.allow.on){let k=st.snap.date.slice(0,7);for(let i=0;i<4;i++){const a=allowFor(k),dt=k+'-'+pad(Math.min(st.allow.day||1,28));if(a&&dt>st.snap.date)alEv.push({date:dt,label:'仕送り',memo:'Westerの仕送り枠',v:a});k=ymAdd(k,1)}}
+  const ev=[...alEv,...st.incomes.filter(i=>i.date>st.snap.date).map(i=>({date:i.date,label:'給料',memo:i.memo,v:i.amt})),
+    ...c.debs.filter(d=>d.date>st.snap.date).map(d=>({date:d.date,label:(st.cards[d.card]?.name||d.card)+' 引き落とし',memo:[d.memo,d.extra?`うちサイト記録分 ${d.n}件 +${yen(d.extra)}`:'',d.fund?`うち仕送りで払う分 ${yen(d.fund)}`:'',d.fixed?'確定':'見込み'].filter(Boolean).join(' · '),v:-(d.amt+d.extra)}))]
     .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:b.v-a.v);
   let bal=c.bankStart;const rows=ev.map(e=>{const out=e.date>st.end;if(!out)bal+=e.v;return {...e,bal,out}});
   const bmax=Math.max(c.bankStart,...rows.map(r=>r.bal),st.floor)*1.05;
   const minB=Math.min(c.bankStart,...rows.filter(r=>!r.out).map(r=>r.bal));
   $('tlNote').textContent=`口座の今の見込み ${yen(c.bankStart)} → 期間中の最低 ${yen(minB)}(財布やカードで使った分は含まず)`;
   $('tl').innerHTML=rows.length?rows.map(r=>`<li class="${r.out?'out':''}"><span class="d num">${md(r.date)}<small style="display:block;font-weight:400;color:var(--sub);font-size:12px">${wd(r.date)}</small></span><span class="m">${esc(r.label)}<small>${esc(r.memo)}${r.out?' · 期間外':''}</small></span><span class="v num ${r.v>0?'plus':'minus'}">${r.v>0?'+':''}${yen(r.v)}<small style="display:block;color:var(--sub);font-size:12px">残 ${yen(r.bal)}</small></span>${r.out?'':`<span class="bal"><i class="${r.bal<st.floor?'low':''}" style="width:${Math.max(0,r.bal/bmax*100)}%"></i><b style="left:${st.floor/bmax*100}%"></b></span>`}</li>`).join(''):'<li><span></span><span class="m">予定はありません</span><span></span></li>';
-  renderHist();renderShifts();
+  renderHist();renderShifts();renderAllow(c);
   // breakdown
   $('brk').innerHTML=[
     [`財布+口座(${md(st.snap.date)}時点)`,st.snap.wallet+st.snap.bank],
-    ['+ これからの給料',c.inc],['− 期間中の引き落とし',-c.deb],
+    ['+ これからの給料',c.inc],['− 期間中の引き落とし(仕送りで払う分は除く)',-c.deb],
     ...(c.cardOut?[['− 期間後に引き落とされるカード利用',-c.cardOut]]:[]),
     ...(c.subs?[['− サブスク',-c.subs]]:[]),
     ['− 口座に残す額',-st.floor],['− 残高更新後に記録した現金・口座払い',-c.cash],
@@ -386,6 +421,27 @@ function syncShifts(){
     if(!inc){inc={id:uid(),date:ymd(new Date(y,mo,15)),amt:0,memo:'',month:k};st.incomes.push(inc);st.incomes.sort((a,b)=>a.date<b.date?-1:1)}
     inc.amt=Math.max(inc.est||0,v.pay);inc.memo=memo+(inc.est>v.pay?` · 見込み${yen(inc.est)}を使用中`:'')}
 }
+function renderAllow(c){
+  const a=st.allow;$('alOn').checked=!!a.on;
+  if(document.activeElement!==$('alAmt'))$('alAmt').value=a.amt;if(document.activeElement!==$('alDay'))$('alDay').value=a.day;
+  const cy=cycleOf(c.T);
+  if(!$('alOv').contains(document.activeElement)){let k=cy.k,h='';for(let i=0;i<4;i++){const o=a.over&&a.over[k];h+=`<div><label>${+k.slice(5)}月(${md(k+'-'+pad(Math.min(a.day||1,28)))})</label><input class="num" inputmode="numeric" data-ov="${k}" placeholder="${esc(a.amt)}" value="${o!=null?esc(o):''}"></div>`;k=ymAdd(k,1)}$('alOv').innerHTML=h}
+  if(!a.on){$('alCyc').textContent='仕送り枠はオフです(設定からオンにできます)';$('alLeft').textContent='—';$('alWarn').textContent='';$('aHint').style.display='none';return}
+  const A=allowFor(cy.k),u=c.U[cy.k]||0,left=A-u;
+  $('alCyc').textContent=`${md(cy.from)}〜${md(cy.to)}の利用 → ${md(cy.pay)}の仕送り${yen(A)}で、${md(cy.bill)}の引き落としを払います`;
+  $('alLeft').textContent=yen(left);$('alLeft').style.color=left<0?'var(--neg)':'';
+  $('alBar').style.width=(A?Math.min(100,u/A*100):u?100:0)+'%';$('alBar').classList.toggle('over',u>A);
+  $('alUsed').textContent='使った '+yen(u);$('alLim').textContent='上限 '+yen(A);
+  const w=$('alWarn');
+  if(!A){w.textContent=`この期間は仕送りがない設定です。Westerで使った分はそのまま毎日の予算から引きます。`;w.style.color='var(--sub)'}
+  else if(u>A){w.textContent=`上限を${yen(u-A)}超えています。超えた分は毎日の予算から引いています。`;w.style.color='var(--neg)'}
+  else if(u>=A*0.8){w.textContent=`上限の${Math.round(u/A*100)}%を使いました。残り${yen(left)}です。`;w.style.color='var(--acc)'}
+  else{w.textContent='';}
+  $('alSave').textContent=A?yen(Math.max(0,left)):'—';
+  let tot=0,k=st.start.slice(0,7);while(k<cy.k){const Ak=allowFor(k);const cf=cycleOf(ymAdd(k,-1)+'-'+pad(st.cards[a.card].close||28)).from;if(Ak&&cf>=st.start)tot+=Math.max(0,Ak-(c.U[k]||0));k=ymAdd(k,1)}
+  $('alTot').textContent=yen(tot);
+  const h=$('aHint');if(pay===a.card){h.style.display='';h.textContent=A?`仕送り枠 残り${yen(left)}(${md(cy.from)}〜${md(cy.to)})`:'この期間は仕送り枠がありません(毎日の予算から引きます)'}else h.style.display='none';
+}
 function renderShifts(){
   const list=[...(st.shifts||[])].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
   const by={};for(const x of list)(by[x.date.slice(0,7)]??=[]).push(x);
@@ -405,7 +461,12 @@ let tT;function toast(t,undo){$('toastT').textContent=t;$('toast').style.display
 
 /* ---------- events ---------- */
 $('aPay').innerHTML=PAYS.map(p=>`<button type="button" data-p="${p[0]}" aria-pressed="${p[0]===pay}">${p[1]}</button>`).join('');
-$('aPay').onclick=ev=>{const p=ev.target.dataset.p;if(!p)return;pay=p;[...$('aPay').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p))};
+$('aPay').onclick=ev=>{const p=ev.target.dataset.p;if(!p)return;pay=p;[...$('aPay').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p));if(st)render()};
+const alChange=()=>{saveSt();render()};
+$('alOn').onchange=ev=>{st.allow.on=ev.target.checked;alChange()};
+$('alAmt').onchange=ev=>{st.allow.amt=num(ev.target.value);alChange()};
+$('alDay').onchange=ev=>{const v=num(ev.target.value);if(v>=1&&v<=28){st.allow.day=v;alChange()}};
+$('alOv').onchange=ev=>{const k=ev.target.dataset.ov;if(!k)return;st.allow.over??={};if(ev.target.value==='')delete st.allow.over[k];else st.allow.over[k]=num(ev.target.value);alChange()};
 $('aDate').value=today();
 $('addF').onsubmit=ev=>{ev.preventDefault();if(!st)return;const amt=num($('aAmt').value);if(!amt){$('aAmt').focus();return}
   const e={id:uid(),date:$('aDate').value||today(),amt,memo:$('aMemo').value.trim(),pay,at:Date.now()};putExp(e);
