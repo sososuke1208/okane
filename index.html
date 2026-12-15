@@ -238,9 +238,9 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <p class="note" style="margin-top:0">データはこの端末の中だけに保存されています。機種変更やもしもの時のために、ときどきコードをコピーしてメモアプリなどに保存してください。</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="sm" type="button" id="expB">バックアップをコピー</button><button class="sm" type="button" id="dlB">ファイルで保存</button></div>
     <textarea id="expT" rows="3" readonly style="width:100%;margin-top:8px;font:13px monospace;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);display:none"></textarea>
-    <label for="impT2" style="margin-top:10px">コードから復元(今のデータは置き換わります)</label>
+    <label for="impT2" style="margin-top:10px">コードを貼り付け(追加コードは今のデータに足すだけ。バックアップコードは置き換えます)</label>
     <textarea id="impT2" rows="3" style="width:100%;font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)"></textarea>
-    <button class="sm" type="button" id="impB2" style="margin-top:6px">復元する</button>
+    <button class="sm" type="button" id="impB2" style="margin-top:6px">反映する</button>
     <button class="sm" type="button" id="prevB" style="margin-top:6px;display:none">復元する前のデータに戻す</button>
     <p class="note">復元する前のデータは1回分だけこの端末に残ります。</p>
   </details>
@@ -494,7 +494,13 @@ const dec=t=>{t=String(t).replace(/\s+/g,'').replace(/^.*#d=/,'').replace(/-/g,'
 const valid=o=>o&&o.st&&o.st.snap&&Array.isArray(o.st.incomes)&&Array.isArray(o.exps);
 function load(o){st=o.st;exps=o.exps.map(e=>({...e,amt:num(e.amt)}));lsSet();render();renderSettings()}
 $('impB').onclick=()=>{try{const o=dec($('impT').value);if(!valid(o))throw 0;load(o)}catch(e){$('impMsg').textContent='コードを読み取れませんでした。全部コピーできているか確認してください。'}};
-$('impB2').onclick=()=>{try{const o=dec($('impT2').value);if(!valid(o))throw 0;const old={st,exps};try{localStorage.setItem('okane-prev',JSON.stringify({...old,saved:Date.now()}))}catch(e){};load(o);$('prevB').style.display='';$('impT2').value='';toast('復元しました',()=>load(old))}catch(e){toast('コードを読み取れませんでした')}};
+function applyPatch(pt){const old=JSON.parse(JSON.stringify({st,exps}));try{localStorage.setItem('okane-prev',JSON.stringify({...old,saved:Date.now()}))}catch(e){}
+  let n=0;for(const e of pt.exps||[]){if(!exps.some(x=>x.id===e.id)){exps.push({...e,amt:num(e.amt)});n++}}
+  for(const id of pt.del||[]){const i=exps.findIndex(x=>x.id===id);if(i>=0){exps.splice(i,1);n++}}
+  if(pt.snap&&(!st.snap.at||pt.snap.at>st.snap.at)){st.snap=pt.snap;n++}
+  for(const [k,v] of Object.entries(pt.set||{})){st[k]=v;n++}
+  lsSet();render();renderSettings();$('prevB').style.display='';return n}
+$('impB2').onclick=()=>{try{const o=dec($('impT2').value);if(o&&o.patch){const n=applyPatch(o.patch);$('impT2').value='';toast(n?`追加コードを反映しました(${n}件)`:'反映するものはありませんでした(もう入っています)');return}if(!valid(o))throw 0;const old={st,exps};try{localStorage.setItem('okane-prev',JSON.stringify({...old,saved:Date.now()}))}catch(e){};load(o);$('prevB').style.display='';$('impT2').value='';toast('復元しました',()=>load(old))}catch(e){toast('コードを読み取れませんでした')}};
 try{if(localStorage.getItem('okane-prev'))$('prevB').style.display=''}catch(e){}
 $('prevB').onclick=()=>{let o=null;try{o=JSON.parse(localStorage.getItem('okane-prev'))}catch(e){}if(!valid(o)){toast('戻せるデータがありません');return}const cur={st,exps};load(o);try{localStorage.setItem('okane-prev',JSON.stringify({...cur,saved:Date.now()}))}catch(e){}toast('復元する前のデータに戻しました')};
 $('expB').onclick=async()=>{const code=enc({st,exps});$('expT').value=code;$('expT').style.display='';try{await navigator.clipboard.writeText(code);toast('コピーしました')}catch(e){$('expT').select();toast('下のコードを長押ししてコピーしてください')}};
