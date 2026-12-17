@@ -114,6 +114,20 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
   <div><span>明日からの1日分</span><strong class="num" id="sTmr">—</strong></div>
 </div>
 
+<section id="walS">
+  <h2>財布の中</h2>
+  <div class="num" id="wNow" style="font-size:44px;font-weight:700;line-height:1.1">—</div>
+  <p class="note" id="wNote" style="margin-top:4px"></p>
+  <details>
+    <summary>財布の中身を合わせる</summary>
+    <div class="row r2">
+      <div><label for="wFix">今の財布の中(円)</label><input id="wFix" class="num" inputmode="numeric" autocomplete="off"></div>
+      <div style="align-self:end"><button class="go" type="button" id="wSave" style="width:100%">この金額にする</button></div>
+    </div>
+    <p class="note">数えた金額を入れると、そこから先の「現金」の記録だけを引いて表示します。ATMで下ろしたときもここで直してください。毎日の予算の計算は変わりません(全体を直すときは「今の残高を更新する」)。</p>
+  </details>
+</section>
+
 <section>
   <h2>使ったお金を記録</h2>
   <form id="addF" class="row">
@@ -255,7 +269,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 <div id="empty" style="display:none">
   <section><h2>はじめる</h2><p>バックアップのコードがあれば貼り付けて復元できます。なければ空の状態から始めて、「見込みの修正」で残高や給料を入れてください。</p><textarea id="impT" rows="4" style="width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)" placeholder="バックアップのコード"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="go" id="impB" type="button">復元する</button><button id="seed" type="button">空で始める</button></div><p class="note" id="impMsg"></p></section>
 </div>
-<p class="note" style="text-align:center">バージョン 2026-12-16c</p>
+<p class="note" style="text-align:center">バージョン 2026-12-17a</p>
 </main>
 <button id="fab" class="go" type="button">+ 記録</button>
 <div id="toast" role="status"><span id="toastT"></span><button id="toastU" type="button">元に戻す</button></div>
@@ -327,8 +341,11 @@ function calc(){
   const per=days?Math.floor((rem+(T<st.start?0:tSpent))/days):0;
   const left=per-(T<st.start?0:tSpent);
   const tmr=days>1?Math.floor(rem/(days-1)):0;
+  const wb=st.wsnap&&st.wsnap.at>sat?{at:st.wsnap.at,amt:num(st.wsnap.amt)}:{at:sat,amt:num(st.snap.wallet)};
+  const wCash=exps.filter(e=>e.pay==='cash'&&(e.at||0)>wb.at);
+  const wallet=wb.amt-sum(wCash.map(e=>e.amt));
   const bankStart=st.snap.bank-sum(exps.filter(e=>e.pay==='bank'&&(e.at||0)>sat).map(e=>e.amt));
-  return {T,debs,inc,deb,cash,cardOut,subs,rem,tSpent,tAll,days,per,left,tmr,bankStart,inWin,U,fundIn};
+  return {wallet,wb,wCash,T,debs,inc,deb,cash,cardOut,subs,rem,tSpent,tAll,days,per,left,tmr,bankStart,inWin,U,fundIn};
 }
 
 /* ---------- render ---------- */
@@ -351,6 +368,10 @@ function render(){
   $('sRem').textContent=yen(c.rem);
   $('sDays').textContent=c.days+'日';
   $('sTmr').textContent=c.days>1?yen(c.tmr):'—';
+  // wallet
+  $('wNow').textContent=yen(c.wallet);$('wNow').style.color=c.wallet<0?'var(--neg)':'';
+  {const bd=new Date(c.wb.at);$('wNote').textContent=`${bd.getMonth()+1}/${bd.getDate()} ${pad(bd.getHours())}:${pad(bd.getMinutes())}の ${yen(c.wb.amt)} から、その後の現金払い${c.wCash.length}件(${yen(sum(c.wCash.map(e=>e.amt)))})を引いた額です。`+(c.wallet<0?' マイナスなので、財布の中身を数えて合わせてください。':'')}
+  if(document.activeElement!==$('wFix'))$('wFix').placeholder=String(Math.round(c.wallet));
   // week
   const days=[];for(let i=6;i>=0;i--){const d=parse(c.T);d.setDate(d.getDate()-i);days.push(ymd(d))}
   const tot=days.map(d=>sum(exps.filter(e=>e.date===d).map(e=>e.amt)));
@@ -478,6 +499,7 @@ $('hist').onclick=ev=>{const id=ev.target.dataset.ed;if(id){const e=exps.find(x=
 $('fab').onclick=()=>{$('addF').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});setTimeout(()=>$('aAmt').focus({preventScroll:true}),350)};
 $('more').onclick=()=>{histN+=30;renderHist()};
 $('bSave').onclick=()=>{const old=JSON.parse(JSON.stringify(st.snap));st.snap={date:today(),at:Date.now(),wallet:num($('bW').value),bank:num($('bB').value)};saveSt();renderSettings();render();toast('残高を更新しました',()=>{st.snap=old;saveSt();renderSettings();render()})};
+$('wSave').onclick=()=>{if(!st)return;const v=$('wFix').value.trim();if(v===''){$('wFix').focus();return}const old=st.wsnap?{...st.wsnap}:null;st.wsnap={at:Date.now(),amt:num(v)};$('wFix').value='';saveSt();render();toast('財布の中身を '+yen(st.wsnap.amt)+' にしました',()=>{if(old)st.wsnap=old;else delete st.wsnap;saveSt();render()})};
 $('incAdd').onclick=()=>{st.incomes.push({id:uid(),date:today(),amt:0,memo:''});saveSt();renderSettings();render()};
 $('debAdd').onclick=()=>{st.debits.push({id:uid(),date:today(),card:'rakuten',amt:0,memo:'',fixed:false});saveSt();renderSettings();render()};
 $('subAdd').onclick=()=>{st.subs.push({id:uid(),name:'',amt:0,day:1});saveSt();renderSettings();render()};
