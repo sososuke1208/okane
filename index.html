@@ -72,6 +72,14 @@ button.sm{min-height:36px;padding:0 10px;font-size:14px}
 .day h3{display:flex;justify-content:space-between;font-size:14px;margin:0 0 4px;color:var(--sub);font-weight:500}
 .ex{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
 .ex small{color:var(--sub);font-size:13px;margin-left:6px}
+.pm{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 8px}
+.pm strong{font-size:17px}
+.pby{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0;align-items:baseline}
+.pby>span{padding:8px 0;border-top:1px solid var(--line)}
+.pby>span:nth-child(-n+2){border-top:0}
+.pby small{display:block;color:var(--sub);font-size:13px}
+.pby .v{text-align:right;padding-left:12px;font-weight:700}
+.pby .t{border-top:2px solid var(--ink);font-weight:700}
 .tag{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--sub);white-space:nowrap}
 .edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;padding:10px 0;border-top:1px solid var(--line);align-items:end}
 .edit .act{display:flex;gap:6px;flex-wrap:wrap}
@@ -166,6 +174,13 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <label>月ごとの仕送り額(入らない月は0に)</label>
     <div class="edit" style="border:0" id="alOv"></div>
   </details>
+</section>
+
+<section id="pbS">
+  <h2>支払い方法別</h2>
+  <div class="pm"><button class="sm" type="button" id="pmP" aria-label="前の月">‹ 前の月</button><strong class="num" id="pmL"></strong><button class="sm" type="button" id="pmN" aria-label="次の月">次の月 ›</button></div>
+  <div class="pby num" id="pby"></div>
+  <p class="note">その月の1日〜末日に記録した金額です。Westerカードは15日締めなので、その月にかかる2つの締め期間の合計も出しています。</p>
 </section>
 
 <section>
@@ -269,7 +284,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 <div id="empty" style="display:none">
   <section><h2>はじめる</h2><p>バックアップのコードがあれば貼り付けて復元できます。なければ空の状態から始めて、「見込みの修正」で残高や給料を入れてください。</p><textarea id="impT" rows="4" style="width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)" placeholder="バックアップのコード"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="go" id="impB" type="button">復元する</button><button id="seed" type="button">空で始める</button></div><p class="note" id="impMsg"></p></section>
 </div>
-<p class="note" style="text-align:center">バージョン 2026-12-17a</p>
+<p class="note" style="text-align:center">バージョン 2026-12-20a</p>
 </main>
 <button id="fab" class="go" type="button">+ 記録</button>
 <div id="toast" role="status"><span id="toastT"></span><button id="toastU" type="button">元に戻す</button></div>
@@ -290,10 +305,11 @@ const num=v=>{const n=Number(String(v).replace(/[^\d.-]/g,''));return isFinite(n
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const sum=a=>a.reduce((s,x)=>s+x,0);
 
-const PAYS=[['cash','現金'],['bank','口座・電子マネー'],['rakuten','楽天カード'],['wester','Westerカード']];
+const PAYS=[['cash','現金'],['bank','口座'],['emoney','電子マネー'],['rakuten','楽天カード'],['wester','Westerカード']];
 const payName=k=>(PAYS.find(p=>p[0]===k)||[,k])[1];
 const mk=()=>{const t=today(),e=new Date();e.setMonth(e.getMonth()+1);return {start:t,end:ymd(e),floor:0,wage:1200,subsIn:false,snap:{date:t,at:Date.now(),wallet:0,bank:0},cards:{rakuten:{name:'楽天カード',close:0,pay:27},wester:{name:'Westerカード',close:15,pay:10}},incomes:[],debits:[],subs:[]}};
 
+let pbM=today().slice(0,7);
 let st=null,exps=[],pay='cash',histN=20;
 const LS='okane-v1';
 const lsGet=()=>{try{return JSON.parse(localStorage.getItem(LS))}catch(e){return null}};
@@ -344,7 +360,7 @@ function calc(){
   const wb=st.wsnap&&st.wsnap.at>sat?{at:st.wsnap.at,amt:num(st.wsnap.amt)}:{at:sat,amt:num(st.snap.wallet)};
   const wCash=exps.filter(e=>e.pay==='cash'&&(e.at||0)>wb.at);
   const wallet=wb.amt-sum(wCash.map(e=>e.amt));
-  const bankStart=st.snap.bank-sum(exps.filter(e=>e.pay==='bank'&&(e.at||0)>sat).map(e=>e.amt));
+  const bankStart=st.snap.bank-sum(exps.filter(e=>(e.pay==='bank'||e.pay==='emoney')&&(e.at||0)>sat).map(e=>e.amt));
   return {wallet,wb,wCash,T,debs,inc,deb,cash,cardOut,subs,rem,tSpent,tAll,days,per,left,tmr,bankStart,inWin,U,fundIn};
 }
 
@@ -388,7 +404,7 @@ function render(){
   const minB=Math.min(c.bankStart,...rows.filter(r=>!r.out).map(r=>r.bal));
   $('tlNote').textContent=`口座の今の見込み ${yen(c.bankStart)} → 期間中の最低 ${yen(minB)}(財布やカードで使った分は含まず)`;
   $('tl').innerHTML=rows.length?rows.map(r=>`<li class="${r.out?'out':''}"><span class="d num">${md(r.date)}<small style="display:block;font-weight:400;color:var(--sub);font-size:12px">${wd(r.date)}</small></span><span class="m">${esc(r.label)}<small>${esc(r.memo)}${r.out?' · 期間外':''}</small></span><span class="v num ${r.v>0?'plus':'minus'}">${r.v>0?'+':''}${yen(r.v)}<small style="display:block;color:var(--sub);font-size:12px">残 ${yen(r.bal)}</small></span>${r.out?'':`<span class="bal"><i class="${r.bal<st.floor?'low':''}" style="width:${Math.max(0,r.bal/bmax*100)}%"></i><b style="left:${st.floor/bmax*100}%"></b></span>`}</li>`).join(''):'<li><span></span><span class="m">予定はありません</span><span></span></li>';
-  renderHist();renderShifts();renderAllow(c);
+  renderHist();renderShifts();renderAllow(c);renderPayBy();
   // breakdown
   $('brk').innerHTML=[
     [`財布+口座(${md(st.snap.date)}時点)`,st.snap.wallet+st.snap.bank],
@@ -398,6 +414,19 @@ function render(){
     ['− 口座に残す額',-st.floor],['− 残高更新後に記録した現金・口座払い',-c.cash],
   ].map(([k,v])=>`<span>${esc(k)}</span><span>${yen(v)}</span>`).join('')+`<span class="t">使っていい残り</span><span class="t">${yen(c.rem)}</span>`;
   if(!$('settings').contains(document.activeElement))renderSettings();
+}
+function renderPayBy(){
+  const [y,m]=pbM.split('-').map(Number);
+  $('pmL').textContent=`${y}年${m}月`;
+  const inM=exps.filter(e=>String(e.date).slice(0,7)===pbM);
+  const tot=k=>sum(inM.filter(e=>e.pay===k).map(e=>e.amt));
+  const ord=['wester','rakuten','cash','bank','emoney'];
+  const other=sum(inM.filter(e=>!ord.includes(e.pay)).map(e=>e.amt));
+  const rows=ord.map(k=>{let sub='';const c=st.cards[k];
+    if(c&&c.close)sub=[0,1].map(i=>{const f=ymd(new Date(y,m-2+i,c.close+1)),t=ymd(new Date(y,m-1+i,c.close));const v=sum(exps.filter(e=>e.pay===k&&e.date>=f&&e.date<=t).map(e=>e.amt));return `${md(f)}〜${md(t)}の利用 ${yen(v)}(${md(billFor({pay:k,date:t}))}引き落とし)`}).join('\n');
+    return [payName(k),tot(k),sub]});
+  if(other)rows.push(['その他',other,'']);
+  $('pby').innerHTML=rows.map(([n,v,s])=>`<span>${esc(n)}${s?`<small style="white-space:pre-line">${esc(s)}</small>`:''}</span><span class="v">${yen(v)}</span>`).join('')+`<span class="t">合計</span><span class="t v">${yen(sum(inM.map(e=>e.amt)))}</span>`;
 }
 function renderHist(){
   const list=[...exps].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.at||0)-(a.at||0)).slice(0,histN);
@@ -497,6 +526,8 @@ $('addF').onsubmit=ev=>{ev.preventDefault();if(!st)return;const amt=num($('aAmt'
   $('aAmt').value='';$('aMemo').value='';$('aDate').value=today();toast(`${yen(amt)} を記録しました`,()=>delExp(e))};
 $('hist').onclick=ev=>{const id=ev.target.dataset.ed;if(id){const e=exps.find(x=>x.id===id);if(e)editRow(e)}};
 $('fab').onclick=()=>{$('addF').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});setTimeout(()=>$('aAmt').focus({preventScroll:true}),350)};
+$('pmP').onclick=()=>{pbM=ymAdd(pbM,-1);renderPayBy()};
+$('pmN').onclick=()=>{pbM=ymAdd(pbM,1);renderPayBy()};
 $('more').onclick=()=>{histN+=30;renderHist()};
 $('bSave').onclick=()=>{const old=JSON.parse(JSON.stringify(st.snap));st.snap={date:today(),at:Date.now(),wallet:num($('bW').value),bank:num($('bB').value)};saveSt();renderSettings();render();toast('残高を更新しました',()=>{st.snap=old;saveSt();renderSettings();render()})};
 $('wSave').onclick=()=>{if(!st)return;const v=$('wFix').value.trim();if(v===''){$('wFix').focus();return}const old=st.wsnap?{...st.wsnap}:null;st.wsnap={at:Date.now(),amt:num(v)};$('wFix').value='';saveSt();render();toast('財布の中身を '+yen(st.wsnap.amt)+' にしました',()=>{if(old)st.wsnap=old;else delete st.wsnap;saveSt();render()})};
