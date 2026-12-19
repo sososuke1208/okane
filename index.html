@@ -22,12 +22,38 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
-main{max-width:760px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+main{max-width:760px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(100px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,input,select{-webkit-tap-highlight-color:transparent}
-#fab{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));min-height:56px;padding:0 22px;border-radius:28px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:8;font-size:17px}
-#toast{bottom:calc(84px + env(safe-area-inset-bottom))!important}
+#fab{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));min-height:56px;padding:0 22px;border-radius:28px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:8;font-size:17px}
+#toast{bottom:calc(76px + env(safe-area-inset-bottom))!important}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:4px calc(8px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left))}
+#tabs button{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;padding:0;font-size:11px;font-weight:500;color:var(--sub)}
+#tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tabs button[aria-current=page]{color:var(--acc)}
+[hidden]{display:none!important}
+.duo{display:grid;gap:0 12px}
+@media(min-width:640px){.duo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.duo section{margin:0 0 16px}}
+.mid{font-size:36px;font-weight:700;line-height:1.1;margin:2px 0 4px}
+.scale.thin{height:12px;margin:8px 0 4px}
+.warn{margin:6px 0 0;font-weight:500}.warn:empty{display:none}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0 4px}
+.pair div{background:var(--bg);border-radius:8px;padding:8px 10px}
+.pair span{display:block;font-size:12px;color:var(--sub)}
+.pair strong{font-size:18px}
+details.mini{margin:-8px 0 0}
+details.mini summary{font-size:14px;color:var(--sub);min-height:36px}
+details.mini .brk{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px}
+section.rec{border-color:var(--acc);border-width:2px}
+.list>details{margin:0;border-top:1px solid var(--line)}
+.list>details:first-of-type{border-top:0}
+summary{justify-content:space-between;gap:8px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'›';font-size:22px;line-height:1;color:var(--sub);transition:transform .2s}
+details[open]>summary::after{transform:rotate(90deg)}
+details.mini summary{justify-content:flex-start}
+.list>details[open]{padding-bottom:12px}
 h1{font-size:15px;font-weight:500;margin:0;color:var(--sub)}
-h2{font-size:20px;margin:0 0 12px;font-weight:700}
+h2{font-size:18px;margin:0 0 10px;font-weight:700}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 .num{font-variant-numeric:tabular-nums}
 .hero{padding:20px 0 8px}
@@ -41,9 +67,9 @@ h2{font-size:20px;margin:0 0 12px;font-weight:700}
 .scalecap{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);gap:8px;flex-wrap:wrap}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:18px 0}
 .stats div{background:var(--card);padding:10px 12px}
-.stats span{display:block;font-size:13px;color:var(--sub)}
+.stats span{display:block;font-size:12px;color:var(--sub);white-space:nowrap}
 .stats strong{font-size:20px}
-section{background:var(--card);border-radius:10px;padding:18px 16px;margin:16px 0;border:1px solid var(--line)}
+section{background:var(--card);border-radius:12px;padding:16px;margin:16px 0;border:1px solid var(--line)}
 label{font-size:13px;color:var(--sub);display:block}
 input,select{font:inherit;font-size:16px;width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px}
 input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
@@ -52,7 +78,8 @@ button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:7
 button.sm{min-height:36px;padding:0 10px;font-size:14px}
 .row{display:grid;gap:10px}
 .r2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.seg button{padding:0 4px;font-size:14px;white-space:nowrap}
 .seg button{flex:1 1 auto}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .amt{font-size:28px;font-weight:700}
@@ -106,9 +133,12 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </head>
 <body>
 <main>
-<div class="top"><h1>お金管理</h1><span id="status">読み込み中…</span></div>
+<div class="top"><h1 id="paneT">お金管理</h1><span id="status">読み込み中…</span></div>
 
 <div id="app">
+
+<!-- ===== ホーム ===== -->
+<div class="pane" data-pane="home">
 <div class="hero">
   <div class="lab" id="heroLab">今日あと使える額</div>
   <div class="big num" id="left">—</div>
@@ -121,22 +151,12 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
   <div><span>残り日数</span><strong class="num" id="sDays">—</strong></div>
   <div><span>明日からの1日分</span><strong class="num" id="sTmr">—</strong></div>
 </div>
+<details class="mini">
+  <summary>残り予算の内訳</summary>
+  <div class="brk num" id="brk"></div>
+</details>
 
-<section id="walS">
-  <h2>財布の中</h2>
-  <div class="num" id="wNow" style="font-size:44px;font-weight:700;line-height:1.1">—</div>
-  <p class="note" id="wNote" style="margin-top:4px"></p>
-  <details>
-    <summary>財布の中身を合わせる</summary>
-    <div class="row r2">
-      <div><label for="wFix">今の財布の中(円)</label><input id="wFix" class="num" inputmode="numeric" autocomplete="off"></div>
-      <div style="align-self:end"><button class="go" type="button" id="wSave" style="width:100%">この金額にする</button></div>
-    </div>
-    <p class="note">数えた金額を入れると、そこから先の「現金」の記録だけを引いて表示します。ATMで下ろしたときもここで直してください。毎日の予算の計算は変わりません(全体を直すときは「今の残高を更新する」)。</p>
-  </details>
-</section>
-
-<section>
+<section class="rec">
   <h2>使ったお金を記録</h2>
   <form id="addF" class="row">
     <div class="row r2">
@@ -151,31 +171,45 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
   </form>
 </section>
 
+<div class="duo">
+<section id="walS">
+  <h2>財布の中</h2>
+  <div class="num mid" id="wNow">—</div>
+  <p class="note" id="wNote"></p>
+  <details>
+    <summary>財布の中身を合わせる</summary>
+    <div class="row">
+      <div><label for="wFix">今の財布の中(円)</label><input id="wFix" class="num" inputmode="numeric" autocomplete="off"></div>
+      <button class="go" type="button" id="wSave" style="width:100%">この金額にする</button>
+    </div>
+    <p class="note">数えた金額を入れると、そこから先の「現金」の記録だけを引いて表示します。ATMで下ろしたときもここで直してください。毎日の予算の計算は変わりません(全体を直すときは「設定」の「今の残高を更新する」)。</p>
+  </details>
+</section>
+
 <section id="alS">
-  <h2>仕送り枠(Westerカード)</h2>
-  <p class="note" id="alCyc" style="margin:0 0 6px"></p>
-  <div class="lab" style="font-size:15px;color:var(--sub)">あと使える枠</div>
-  <div class="num" id="alLeft" style="font-size:44px;font-weight:700;line-height:1.1">—</div>
-  <div class="scale" aria-hidden="true"><i id="alBar"></i></div>
+  <h2>仕送り枠(Wester)</h2>
+  <div class="num mid" id="alLeft">—</div>
+  <div class="scale thin" aria-hidden="true"><i id="alBar"></i></div>
   <div class="scalecap"><span id="alUsed"></span><span id="alLim"></span></div>
-  <p id="alWarn" style="margin:8px 0 0;font-weight:500"></p>
-  <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:6px">
+  <p class="note" id="alCyc"></p>
+  <p id="alWarn" class="warn"></p>
+  <div class="pair">
     <div><span>この期間の貯金見込み</span><strong class="num" id="alSave">—</strong></div>
     <div><span>これまでの仕送り貯金</span><strong class="num" id="alTot">—</strong></div>
   </div>
   <p class="note">枠の中で使った分は仕送りで払うので、毎日の予算からは引きません。使わなかった分は貯金になり、次の期間には繰り越しません。</p>
-  <details>
-    <summary>仕送りの設定</summary>
-    <label class="chk"><input type="checkbox" id="alOn"> 仕送り枠を使う</label>
-    <div class="edit" style="border:0">
-      <div><label for="alAmt">毎月の仕送り</label><input id="alAmt" class="num" inputmode="numeric"></div>
-      <div><label for="alDay">入金日(毎月)</label><input id="alDay" class="num" inputmode="numeric"></div>
-    </div>
-    <label>月ごとの仕送り額(入らない月は0に)</label>
-    <div class="edit" style="border:0" id="alOv"></div>
-  </details>
 </section>
+</div>
 
+<section>
+  <h2>この1週間</h2>
+  <div class="weekwrap"><div class="week" id="week"></div><b id="weekLine"></b></div>
+  <p class="note">オレンジの点線が1日の目安です。</p>
+</section>
+</div>
+
+<!-- ===== 履歴 ===== -->
+<div class="pane" data-pane="hist" hidden>
 <section id="pbS">
   <h2>支払い方法別</h2>
   <div class="pm"><button class="sm" type="button" id="pmP" aria-label="前の月">‹ 前の月</button><strong class="num" id="pmL"></strong><button class="sm" type="button" id="pmN" aria-label="次の月">次の月 ›</button></div>
@@ -184,11 +218,14 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </section>
 
 <section>
-  <h2>この1週間</h2>
-  <div class="weekwrap"><div class="week" id="week"></div><b id="weekLine"></b></div>
-  <p class="note">オレンジの点線が1日の目安です。</p>
+  <h2>記録の履歴</h2>
+  <div id="hist"></div>
+  <button class="sm" id="more" type="button" style="margin-top:10px;display:none">もっと見る</button>
 </section>
+</div>
 
+<!-- ===== 予定 ===== -->
+<div class="pane" data-pane="plan" hidden>
 <section>
   <h2>これからの入金と引き落とし</h2>
   <p class="note" id="tlNote" style="margin:0 0 8px"></p>
@@ -204,21 +241,21 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <div><label for="shB">終了</label><input id="shB" type="time" value="22:00"></div>
     <div><button class="go" type="submit" style="width:100%">追加</button></div>
   </form>
-  <div class="edit" style="border:0;padding-top:0">
-    <div><label for="cW">時給</label><input id="cW" class="num" inputmode="numeric"></div>
-    <div><label for="nR">22時以降の倍率</label><input id="nR" class="num" inputmode="decimal"></div>
-  </div>
   <div id="shL"></div>
+  <details>
+    <summary>時給と割増</summary>
+    <div class="edit" style="border:0;padding-top:0">
+      <div><label for="cW">時給</label><input id="cW" class="num" inputmode="numeric"></div>
+      <div><label for="nR">22時以降の倍率</label><input id="nR" class="num" inputmode="decimal"></div>
+    </div>
+  </details>
   <p class="note">終了が0時を過ぎるときはそのまま入れてください(例: 17:00〜0:15)。22時〜翌5時が割増になります。月ごとの合計が、翌月15日の給料見込みに自動で入ります。</p>
 </section>
+</div>
 
-<section>
-  <h2>記録の履歴</h2>
-  <div id="hist"></div>
-  <button class="sm" id="more" type="button" style="margin-top:10px;display:none">もっと見る</button>
-</section>
-
-<section id="settings">
+<!-- ===== 設定 ===== -->
+<div class="pane" data-pane="set" hidden>
+<section id="settings" class="list">
   <h2>見込みの修正</h2>
 
   <details open>
@@ -236,7 +273,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <summary>給料の見込み</summary>
     <div id="incL"></div>
     <button class="sm" type="button" id="incAdd" style="margin-top:8px">給料を追加</button>
-    <p class="note">シフトを記録した月の給料は、下の「シフト」から自動で計算されます(毎月15日入金)。</p>
+    <p class="note">シフトを記録した月の給料は、「予定」の「シフト」から自動で計算されます(毎月15日入金)。</p>
   </details>
 
   <details>
@@ -244,6 +281,17 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <div id="debL"></div>
     <button class="sm" type="button" id="debAdd" style="margin-top:8px">引き落としを追加</button>
     <p class="note">「確定」にすると、その回にサイトで記録したカード払いを足さなくなります。明細の金額が確定したら金額を直して確定にしてください。</p>
+  </details>
+
+  <details>
+    <summary>仕送り枠</summary>
+    <label class="chk"><input type="checkbox" id="alOn"> 仕送り枠を使う</label>
+    <div class="edit" style="border:0">
+      <div><label for="alAmt">毎月の仕送り</label><input id="alAmt" class="num" inputmode="numeric"></div>
+      <div><label for="alDay">入金日(毎月)</label><input id="alDay" class="num" inputmode="numeric"></div>
+    </div>
+    <label>月ごとの仕送り額(入らない月は0に)</label>
+    <div class="edit" style="border:0" id="alOv"></div>
   </details>
 
   <details>
@@ -273,20 +321,23 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <button class="sm" type="button" id="prevB" style="margin-top:6px;display:none">復元する前のデータに戻す</button>
     <p class="note">復元する前のデータは1回分だけこの端末に残ります。</p>
   </details>
-
-  <details>
-    <summary>計算の内訳</summary>
-    <div class="brk num" id="brk"></div>
-  </details>
 </section>
+<p class="note" style="text-align:center">バージョン 2026-12-20b</p>
+</div>
+
+<button id="fab" class="go" type="button" hidden>+ 記録</button>
+<nav id="tabs" aria-label="画面の切り替え">
+  <button type="button" data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>ホーム</button>
+  <button type="button" data-tab="hist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>履歴</button>
+  <button type="button" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"/></svg>予定</button>
+  <button type="button" data-tab="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>設定</button>
+</nav>
 </div>
 
 <div id="empty" style="display:none">
-  <section><h2>はじめる</h2><p>バックアップのコードがあれば貼り付けて復元できます。なければ空の状態から始めて、「見込みの修正」で残高や給料を入れてください。</p><textarea id="impT" rows="4" style="width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)" placeholder="バックアップのコード"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="go" id="impB" type="button">復元する</button><button id="seed" type="button">空で始める</button></div><p class="note" id="impMsg"></p></section>
+  <section><h2>はじめる</h2><p>バックアップのコードがあれば貼り付けて復元できます。なければ空の状態から始めて、「設定」で残高や給料を入れてください。</p><textarea id="impT" rows="4" style="width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)" placeholder="バックアップのコード"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="go" id="impB" type="button">復元する</button><button id="seed" type="button">空で始める</button></div><p class="note" id="impMsg"></p></section>
 </div>
-<p class="note" style="text-align:center">バージョン 2026-12-20a</p>
 </main>
-<button id="fab" class="go" type="button">+ 記録</button>
 <div id="toast" role="status"><span id="toastT"></span><button id="toastU" type="button">元に戻す</button></div>
 
 <script>
@@ -525,7 +576,10 @@ $('addF').onsubmit=ev=>{ev.preventDefault();if(!st)return;const amt=num($('aAmt'
   const e={id:uid(),date:$('aDate').value||today(),amt,memo:$('aMemo').value.trim(),pay,at:Date.now()};putExp(e);
   $('aAmt').value='';$('aMemo').value='';$('aDate').value=today();toast(`${yen(amt)} を記録しました`,()=>delExp(e))};
 $('hist').onclick=ev=>{const id=ev.target.dataset.ed;if(id){const e=exps.find(x=>x.id===id);if(e)editRow(e)}};
-$('fab').onclick=()=>{$('addF').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});setTimeout(()=>$('aAmt').focus({preventScroll:true}),350)};
+const TABS={home:'お金管理',hist:'履歴',plan:'予定',set:'設定'};
+function showTab(t,keep){if(!TABS[t])t='home';document.querySelectorAll('.pane').forEach(p=>p.hidden=p.dataset.pane!==t);document.querySelectorAll('#tabs button').forEach(b=>b.dataset.tab===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$('paneT').textContent=TABS[t];$('fab').hidden=t==='home';if(!keep)scrollTo(0,0)}
+$('tabs').onclick=ev=>{const b=ev.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)};
+$('fab').onclick=()=>{showTab('home',true);$('addF').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});setTimeout(()=>$('aAmt').focus({preventScroll:true}),350)};
 $('pmP').onclick=()=>{pbM=ymAdd(pbM,-1);renderPayBy()};
 $('pmN').onclick=()=>{pbM=ymAdd(pbM,1);renderPayBy()};
 $('more').onclick=()=>{histN+=30;renderHist()};
@@ -542,7 +596,7 @@ $('shF').onsubmit=ev=>{ev.preventDefault();if(!st)return;const d=$('shD').value,
 $('shL').onclick=ev=>{const id=ev.target.dataset.sd;if(!id)return;const i=st.shifts.findIndex(x=>x.id===id);const x=st.shifts.splice(i,1)[0];shChange();toast('削除しました',()=>{st.shifts.push(x);shChange()})};
 $('cW').onchange=ev=>{const v=num(ev.target.value);if(v>0){st.wage=v;shChange()}};
 $('nR').onchange=ev=>{const v=num(ev.target.value);if(v>=1){st.nightRate=v;shChange()}};
-$('seed').onclick=()=>{st=mk();exps=[];saveSt();render();$('settings').scrollIntoView()};
+$('seed').onclick=()=>{st=mk();exps=[];saveSt();render();showTab('set')};
 const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const dec=t=>{t=String(t).replace(/\s+/g,'').replace(/^.*#d=/,'').replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(decodeURIComponent(escape(atob(t))))};
 const valid=o=>o&&o.st&&o.st.snap&&Array.isArray(o.st.incomes)&&Array.isArray(o.exps);
