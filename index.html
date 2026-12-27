@@ -201,6 +201,12 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </section>
 </div>
 
+<section id="svS">
+  <h2>貯金</h2>
+  <div class="num mid" id="svHeld">—</div>
+  <p class="note" id="svNote"></p>
+</section>
+
 <section>
   <h2>この1週間</h2>
   <div class="weekwrap"><div class="week" id="week"></div><b id="weekLine"></b></div>
@@ -264,9 +270,11 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
       <div><label for="bW">財布(円)</label><input id="bW" class="num" inputmode="numeric"></div>
       <div><label for="bB">口座(円)</label><input id="bB" class="num" inputmode="numeric"></div>
     </div>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="snDeb"> 今日の引き落としは、もう口座から引かれている</label>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="snInc"> 今日の入金は、まだ口座に入っていない</label>
     <p class="note" id="snapNote"></p>
     <button class="go" type="button" id="bSave" style="margin-top:8px">この残高で計算し直す</button>
-    <p class="note">給料の入金や引き落としが口座に反映された後で更新してください。今日までの入出金は残高に含まれている扱いになります。</p>
+    <p class="note">昨日までの入出金は残高に含まれている扱いです。今日の引き落としは、チェックがなければこれから引かれるものとして予算から引きます。土日祝で引き落としが遅れるときは、「カードの引き落とし」の日付を実際に引かれる日に直してください。</p>
   </details>
 
   <details>
@@ -292,6 +300,21 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     </div>
     <label>月ごとの仕送り額(入らない月は0に)</label>
     <div class="edit" style="border:0" id="alOv"></div>
+  </details>
+
+  <details>
+    <summary>毎月の貯金</summary>
+    <label class="chk"><input type="checkbox" id="svOn"> 毎月自動で貯金に回す</label>
+    <div class="edit" style="border:0">
+      <div><label for="svAmt">毎月の貯金額(円)</label><input id="svAmt" class="num" inputmode="numeric"></div>
+      <div><label for="svDay">貯金する日(毎月、1〜28)</label><input id="svDay" class="num" inputmode="numeric"></div>
+    </div>
+    <p class="note" id="svSet"></p>
+    <p class="note">貯金に回した分は「使っていい残り」から引きます。お金は口座に入ったままで、銀行の振り込みは行いません。金額や日にちを変えても、これまでに貯まった分は変わりません。</p>
+    <label for="svX" style="margin-top:12px">貯金を動かす(円)</label>
+    <input id="svX" class="num" inputmode="numeric" autocomplete="off">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="sm" type="button" id="svMove">別の口座に移した</button><button class="sm" type="button" id="svBack">予算に戻す</button></div>
+    <p class="note">「別の口座に移した」は、実際に移したあと、「今の残高を更新する」より先に押してください。口座の残高からもその分を引きます。</p>
   </details>
 
   <details>
@@ -322,7 +345,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <p class="note">復元する前のデータは1回分だけこの端末に残ります。</p>
   </details>
 </section>
-<p class="note" style="text-align:center">バージョン 2026-12-20b</p>
+<p class="note" style="text-align:center">バージョン 2026-12-28</p>
 </div>
 
 <button id="fab" class="go" type="button" hidden>+ 記録</button>
@@ -367,6 +390,9 @@ const lsGet=()=>{try{return JSON.parse(localStorage.getItem(LS))}catch(e){return
 const lsSet=()=>{try{localStorage.setItem(LS,JSON.stringify({st,exps}))}catch(e){}};
 
 /* ---------- calculation ---------- */
+// 残高を更新した当日の分: 引き落としは未反映(snap.debDoneで反映済み)、入金は反映済み(snap.incWaitで未反映)が既定
+const debAhead=s=>s>st.snap.date||(s===st.snap.date&&!st.snap.debDone);
+const incAhead=s=>s>st.snap.date||(s===st.snap.date&&!!st.snap.incWait);
 const isCard=e=>!!(st.cards[e.pay]);
 function billFor(e){
   const c=st.cards[e.pay];const d=parse(e.date);
@@ -377,10 +403,17 @@ function billFor(e){
 const defAllow=()=>({on:true,card:'wester',amt:20000,day:1,over:{'2027-01':0}});
 const allowFor=ym=>{const a=st.allow;if(!a||!a.on)return 0;const o=a.over&&a.over[ym];return o!=null&&o!==''?num(o):num(a.amt)};
 const ymAdd=(ym,n)=>{const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+// 毎月の貯金: base=確定済みの累計、from=まだ確定していない最初の月、moved=別の口座に移した累計
+const defSave=()=>({on:true,amt:10000,day:15,from:'2027-01',base:0,moved:0});
+const saveDate=k=>k+'-'+pad(st.save.day);
+const saveNext=T=>{let k=st.save.from;while(saveDate(k)<=T)k=ymAdd(k,1);return saveDate(k)};
+function saveDates(to){const r=[];if(st.save.on)for(let k=st.save.from;saveDate(k)<=to;k=ymAdd(k,1))r.push(saveDate(k));return r}
+// 設定を変える前に今日までの分を確定させ、過去の貯金額が変わらないようにする
+function saveSettle(){const s=st.save,T=today();s.base+=saveDates(T).length*s.amt;while(saveDate(s.from)<=T)s.from=ymAdd(s.from,1)}
 function cycleOf(date){const c=st.cards[st.allow.card];const b=billFor({pay:st.allow.card,date});const k=b.slice(0,7);const close=new Date(parse(b).getFullYear(),parse(b).getMonth()-1,c.close||new Date(parse(b).getFullYear(),parse(b).getMonth(),0).getDate());const from=new Date(close);from.setMonth(from.getMonth()-1);from.setDate(from.getDate()+1);return {k,bill:b,from:ymd(from),to:ymd(close),pay:k+'-'+pad(Math.min(st.allow.day||1,28))}}
 function calc(){
   const T=today(),sd=st.snap.date,end=st.end,sat=st.snap.at;
-  const inWin=s=>s>sd&&s<=end;
+  const debWin=s=>debAhead(s)&&s<=end,incWin=s=>incAhead(s)&&s<=end;
   const debs=st.debits.map(d=>({...d,extra:0,n:0}));
   let cardOut=0;const al=st.allow,U={},TW={};
   for(const e of exps){
@@ -394,13 +427,15 @@ function calc(){
   }
   for(const k of Object.keys(U)){const A=allowFor(k),f=Math.min(U[k],A);if(!f)continue;const d=debs.find(x=>x.card===al.card&&x.date.slice(0,7)===k);if(!d)continue;d.fund=f;if(d.date>end&&!d.fixed)cardOut-=f}
   debs.sort((a,b)=>a.date<b.date?-1:1);
-  const inc=sum(st.incomes.filter(i=>inWin(i.date)).map(i=>i.amt));
-  const deb=sum(debs.filter(d=>inWin(d.date)).map(d=>d.amt+d.extra-(d.fund||0)));
-  const fundIn=sum(debs.filter(d=>inWin(d.date)).map(d=>d.fund||0));
+  const inc=sum(st.incomes.filter(i=>incWin(i.date)).map(i=>i.amt));
+  const deb=sum(debs.filter(d=>debWin(d.date)).map(d=>d.amt+d.extra-(d.fund||0)));
+  const fundIn=sum(debs.filter(d=>debWin(d.date)).map(d=>d.fund||0));
   const cash=sum(exps.filter(e=>!isCard(e)&&(e.at||0)>sat).map(e=>e.amt));
   let subs=0;
-  if(st.subsIn){for(const s of st.subs){let d=parse(sd);d.setDate(1);while(ymd(d)<=end){const x=new Date(d.getFullYear(),d.getMonth(),Math.min(s.day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));if(inWin(ymd(x)))subs+=s.amt;d.setMonth(d.getMonth()+1)}}}
-  const rem=st.snap.wallet+st.snap.bank+inc-deb-st.floor-cash-cardOut-subs;
+  if(st.subsIn){for(const s of st.subs){let d=parse(sd);d.setDate(1);while(ymd(d)<=end){const x=new Date(d.getFullYear(),d.getMonth(),Math.min(s.day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));if(debWin(ymd(x)))subs+=s.amt;d.setMonth(d.getMonth()+1)}}}
+  const sv=st.save,svHeld=sv.base+saveDates(T).length*sv.amt-sv.moved;
+  const svNext=saveDates(end).filter(d=>d>T),svPlan=svNext.length*sv.amt;
+  const rem=st.snap.wallet+st.snap.bank+inc-deb-st.floor-cash-cardOut-subs-svHeld-svPlan;
   const tAll=sum(exps.filter(e=>e.date===T).map(e=>e.amt));
   const tSpent=tAll-sum(Object.keys(TW).map(k=>TW[k]-Math.min(TW[k],Math.max(0,U[k]-allowFor(k)))));
   const from=T<st.start?st.start:T;
@@ -412,13 +447,14 @@ function calc(){
   const wCash=exps.filter(e=>e.pay==='cash'&&(e.at||0)>wb.at);
   const wallet=wb.amt-sum(wCash.map(e=>e.amt));
   const bankStart=st.snap.bank-sum(exps.filter(e=>(e.pay==='bank'||e.pay==='emoney')&&(e.at||0)>sat).map(e=>e.amt));
-  return {wallet,wb,wCash,T,debs,inc,deb,cash,cardOut,subs,rem,tSpent,tAll,days,per,left,tmr,bankStart,inWin,U,fundIn};
+  return {wallet,wb,wCash,T,debs,inc,deb,cash,cardOut,subs,rem,tSpent,tAll,days,per,left,tmr,bankStart,U,fundIn,svHeld,svNext,svPlan};
 }
 
 /* ---------- render ---------- */
 function render(){
   if(!st)return;
   if(!st.allow)st.allow=defAllow();
+  if(!st.save)st.save=defSave();
   $('app').style.display='';$('empty').style.display='none';
   const c=calc();
   // hero
@@ -446,22 +482,26 @@ function render(){
   $('week').innerHTML=days.map((d,i)=>`<div title="${md(d)} ${yen(tot[i])}"><i class="${tot[i]>c.per?'over':''}" style="height:${tot[i]/wmax*72}px"></i><span>${md(d)}</span></div>`).join('');
   $('weekLine').style.bottom=(18+c.per/wmax*72)+'px';
   // timeline
-  const alEv=[];if(st.allow.on){let k=st.snap.date.slice(0,7);for(let i=0;i<4;i++){const a=allowFor(k),dt=k+'-'+pad(Math.min(st.allow.day||1,28));if(a&&dt>st.snap.date)alEv.push({date:dt,label:'仕送り',memo:'Westerの仕送り枠',v:a});k=ymAdd(k,1)}}
-  const ev=[...alEv,...st.incomes.filter(i=>i.date>st.snap.date).map(i=>({date:i.date,label:'給料',memo:i.memo,v:i.amt})),
-    ...c.debs.filter(d=>d.date>st.snap.date).map(d=>({date:d.date,label:(st.cards[d.card]?.name||d.card)+' 引き落とし',memo:[d.memo,d.extra?`うちサイト記録分 ${d.n}件 +${yen(d.extra)}`:'',d.fund?`うち仕送りで払う分 ${yen(d.fund)}`:'',d.fixed?'確定':'見込み'].filter(Boolean).join(' · '),v:-(d.amt+d.extra)}))]
+  const alEv=[];if(st.allow.on){let k=st.snap.date.slice(0,7);for(let i=0;i<4;i++){const a=allowFor(k),dt=k+'-'+pad(Math.min(st.allow.day||1,28));if(a&&incAhead(dt))alEv.push({date:dt,label:'仕送り',memo:'Westerの仕送り枠',v:a});k=ymAdd(k,1)}}
+  const svEv=saveDates(ymd(new Date(parse(c.T).getFullYear(),parse(c.T).getMonth()+3,0))).filter(d=>d>c.T).map(d=>({date:d,label:'貯金',memo:'口座の中で取り置き',v:-st.save.amt}));
+  const ev=[...alEv,...svEv,...st.incomes.filter(i=>incAhead(i.date)).map(i=>({date:i.date,label:'給料',memo:i.memo,v:i.amt})),
+    ...c.debs.filter(d=>debAhead(d.date)).map(d=>({date:d.date,label:(st.cards[d.card]?.name||d.card)+' 引き落とし',memo:[d.memo,d.extra?`うちサイト記録分 ${d.n}件 +${yen(d.extra)}`:'',d.fund?`うち仕送りで払う分 ${yen(d.fund)}`:'',d.fixed?'確定':'見込み'].filter(Boolean).join(' · '),v:-(d.amt+d.extra)}))]
     .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:b.v-a.v);
-  let bal=c.bankStart;const rows=ev.map(e=>{const out=e.date>st.end;if(!out)bal+=e.v;return {...e,bal,out}});
-  const bmax=Math.max(c.bankStart,...rows.map(r=>r.bal),st.floor)*1.05;
-  const minB=Math.min(c.bankStart,...rows.filter(r=>!r.out).map(r=>r.bal));
-  $('tlNote').textContent=`口座の今の見込み ${yen(c.bankStart)} → 期間中の最低 ${yen(minB)}(財布やカードで使った分は含まず)`;
+  const bank0=c.bankStart-c.svHeld;
+  let bal=bank0;const rows=ev.map(e=>{const out=e.date>st.end;if(!out)bal+=e.v;return {...e,bal,out}});
+  const bmax=Math.max(bank0,...rows.map(r=>r.bal),st.floor)*1.05;
+  const minB=Math.min(bank0,...rows.filter(r=>!r.out).map(r=>r.bal));
+  $('tlNote').textContent=`口座の今の見込み ${yen(bank0)} → 期間中の最低 ${yen(minB)}(財布やカードで使った分は含まず${c.svHeld?`、貯金 ${yen(c.svHeld)} は除く`:''})`;
   $('tl').innerHTML=rows.length?rows.map(r=>`<li class="${r.out?'out':''}"><span class="d num">${md(r.date)}<small style="display:block;font-weight:400;color:var(--sub);font-size:12px">${wd(r.date)}</small></span><span class="m">${esc(r.label)}<small>${esc(r.memo)}${r.out?' · 期間外':''}</small></span><span class="v num ${r.v>0?'plus':'minus'}">${r.v>0?'+':''}${yen(r.v)}<small style="display:block;color:var(--sub);font-size:12px">残 ${yen(r.bal)}</small></span>${r.out?'':`<span class="bal"><i class="${r.bal<st.floor?'low':''}" style="width:${Math.max(0,r.bal/bmax*100)}%"></i><b style="left:${st.floor/bmax*100}%"></b></span>`}</li>`).join(''):'<li><span></span><span class="m">予定はありません</span><span></span></li>';
-  renderHist();renderShifts();renderAllow(c);renderPayBy();
+  renderHist();renderShifts();renderAllow(c);renderSave(c);renderPayBy();
   // breakdown
   $('brk').innerHTML=[
     [`財布+口座(${md(st.snap.date)}時点)`,st.snap.wallet+st.snap.bank],
     ['+ これからの給料',c.inc],['− 期間中の引き落とし(仕送りで払う分は除く)',-c.deb],
     ...(c.cardOut?[['− 期間後に引き落とされるカード利用',-c.cardOut]]:[]),
     ...(c.subs?[['− サブスク',-c.subs]]:[]),
+    ...(c.svHeld?[['− 貯金(貯まっている分)',-c.svHeld]]:[]),
+    ...(c.svPlan?[[`− 貯金(期間中にこれから${c.svNext.length}回)`,-c.svPlan]]:[]),
     ['− 口座に残す額',-st.floor],['− 残高更新後に記録した現金・口座払い',-c.cash],
   ].map(([k,v])=>`<span>${esc(k)}</span><span>${yen(v)}</span>`).join('')+`<span class="t">使っていい残り</span><span class="t">${yen(c.rem)}</span>`;
   if(!$('settings').contains(document.activeElement))renderSettings();
@@ -504,9 +544,12 @@ function listEditor(el,items,fields,onChange){
     items[i][k]=f.type==='check'?ev.target.checked:f.type==='num'?num(ev.target.value):ev.target.value;onChange()};
   el.onclick=ev=>{const d=ev.target.dataset.del;if(d==null)return;const removed=items.splice(+d,1)[0];onChange(true);toast('削除しました',()=>{items.splice(+d,0,removed);onChange(true)})};
 }
+let snKey='';
 function renderSettings(){
-  $('bW').value=st.snap.wallet;$('bB').value=st.snap.bank;
-  $('snapNote').textContent=`いまの計算は ${md(st.snap.date)} 時点の残高(財布 ${yen(st.snap.wallet)} / 口座 ${yen(st.snap.bank)})が基準です。`;
+  // 入力途中の残高やチェックを再描画で消さないよう、基準の残高か日付が変わったときだけ入れ直す
+  const sk=JSON.stringify(st.snap)+today();
+  if(sk!==snKey){snKey=sk;const td=st.snap.date===today();$('bW').value=st.snap.wallet;$('bB').value=st.snap.bank;$('snDeb').checked=td&&!!st.snap.debDone;$('snInc').checked=td&&!!st.snap.incWait}
+  $('snapNote').textContent=`いまの計算は ${md(st.snap.date)} 時点の残高(財布 ${yen(st.snap.wallet)} / 口座 ${yen(st.snap.bank)})が基準です。${md(st.snap.date)}の引き落としは${st.snap.debDone?'反映済み':'未反映(これから引く)'}、入金は${st.snap.incWait?'未反映(これから足す)':'反映済み'}として計算しています。`;
   const save=re=>{saveSt();if(re)renderSettings();render()};
   listEditor($('incL'),st.incomes,[{k:'date',l:'入金日',type:'date'},{k:'amt',l:'金額',type:'num'},{k:'memo',l:'メモ'}],save);
   const cardOpts=Object.entries(st.cards).map(([k,c])=>[k,c.name]);
@@ -546,6 +589,15 @@ function renderAllow(c){
   $('alTot').textContent=yen(tot);
   const h=$('aHint');if(pay===a.card){h.style.display='';h.textContent=A?`仕送り枠 残り${yen(left)}(${md(cy.from)}〜${md(cy.to)})`:'この期間は仕送り枠がありません(毎日の予算から引きます)'}else h.style.display='none';
 }
+function renderSave(c){
+  const s=st.save,nx=s.on?`次は${md(saveNext(c.T))}に${yen(s.amt)}を貯金に回します。`:'毎月の貯金はオフです(設定からオンにできます)。';
+  const mv=s.moved?`このほか、別の口座に移した分が${yen(s.moved)}あります。`:'';
+  $('svHeld').textContent=yen(c.svHeld);
+  $('svNote').textContent=nx+(c.svHeld?'この金額は口座の中で取り置いていて、毎日の予算には入れていません。':'')+mv;
+  $('svSet').textContent=`今の貯金は${yen(c.svHeld)}です。${nx}${mv}`;
+  $('svOn').checked=!!s.on;
+  if(document.activeElement!==$('svAmt'))$('svAmt').value=s.amt;if(document.activeElement!==$('svDay'))$('svDay').value=s.day;
+}
 function renderShifts(){
   const list=[...(st.shifts||[])].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
   const by={};for(const x of list)(by[x.date.slice(0,7)]??=[]).push(x);
@@ -571,6 +623,14 @@ $('alOn').onchange=ev=>{st.allow.on=ev.target.checked;alChange()};
 $('alAmt').onchange=ev=>{st.allow.amt=num(ev.target.value);alChange()};
 $('alDay').onchange=ev=>{const v=num(ev.target.value);if(v>=1&&v<=28){st.allow.day=v;alChange()}};
 $('alOv').onchange=ev=>{const k=ev.target.dataset.ov;if(!k)return;st.allow.over??={};if(ev.target.value==='')delete st.allow.over[k];else st.allow.over[k]=num(ev.target.value);alChange()};
+const svChange=f=>{saveSettle();f(st.save);saveSt();render()};
+$('svOn').onchange=ev=>svChange(s=>{s.on=ev.target.checked});
+$('svAmt').onchange=ev=>{const v=Math.round(num(ev.target.value));if(ev.target.value.trim()!==''&&v>=0)svChange(s=>{s.amt=v});else ev.target.value=st.save.amt};
+$('svDay').onchange=ev=>{const v=num(ev.target.value);if(Number.isInteger(v)&&v>=1&&v<=28)svChange(s=>{s.day=v});else{ev.target.value=st.save.day;toast('日にちは1〜28で入れてください')}};
+const svShift=(f,msg)=>{const v=Math.round(num($('svX').value)),held=calc().svHeld;if(v<=0){$('svX').focus();return}if(v>held){toast('今の貯金は '+yen(held)+' です');return}
+  f(v);$('svX').value='';saveSt();renderSettings();render();toast(yen(v)+msg,()=>{f(-v);saveSt();renderSettings();render()})};
+$('svMove').onclick=()=>svShift(v=>{st.save.moved+=v;st.snap.bank-=v},' を別の口座に移しました');
+$('svBack').onclick=()=>svShift(v=>{st.save.base-=v},' を予算に戻しました');
 $('aDate').value=today();
 $('addF').onsubmit=ev=>{ev.preventDefault();if(!st)return;const amt=num($('aAmt').value);if(!amt){$('aAmt').focus();return}
   const e={id:uid(),date:$('aDate').value||today(),amt,memo:$('aMemo').value.trim(),pay,at:Date.now()};putExp(e);
@@ -583,7 +643,7 @@ $('fab').onclick=()=>{showTab('home',true);$('addF').scrollIntoView({behavior:ma
 $('pmP').onclick=()=>{pbM=ymAdd(pbM,-1);renderPayBy()};
 $('pmN').onclick=()=>{pbM=ymAdd(pbM,1);renderPayBy()};
 $('more').onclick=()=>{histN+=30;renderHist()};
-$('bSave').onclick=()=>{const old=JSON.parse(JSON.stringify(st.snap));st.snap={date:today(),at:Date.now(),wallet:num($('bW').value),bank:num($('bB').value)};saveSt();renderSettings();render();toast('残高を更新しました',()=>{st.snap=old;saveSt();renderSettings();render()})};
+$('bSave').onclick=()=>{const old=JSON.parse(JSON.stringify(st.snap));st.snap={date:today(),at:Date.now(),wallet:num($('bW').value),bank:num($('bB').value),debDone:$('snDeb').checked,incWait:$('snInc').checked};saveSt();renderSettings();render();toast('残高を更新しました',()=>{st.snap=old;saveSt();renderSettings();render()})};
 $('wSave').onclick=()=>{if(!st)return;const v=$('wFix').value.trim();if(v===''){$('wFix').focus();return}const old=st.wsnap?{...st.wsnap}:null;st.wsnap={at:Date.now(),amt:num(v)};$('wFix').value='';saveSt();render();toast('財布の中身を '+yen(st.wsnap.amt)+' にしました',()=>{if(old)st.wsnap=old;else delete st.wsnap;saveSt();render()})};
 $('incAdd').onclick=()=>{st.incomes.push({id:uid(),date:today(),amt:0,memo:''});saveSt();renderSettings();render()};
 $('debAdd').onclick=()=>{st.debits.push({id:uid(),date:today(),card:'rakuten',amt:0,memo:'',fixed:false});saveSt();renderSettings();render()};
