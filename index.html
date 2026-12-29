@@ -81,7 +81,7 @@ button.sm{min-height:36px;padding:0 10px;font-size:14px}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .seg button{padding:0 4px;font-size:14px;white-space:nowrap}
 .seg button{flex:1 1 auto}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg button[aria-pressed=true],[data-dq][aria-pressed=true],[data-sn][aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .amt{font-size:28px;font-weight:700}
 .tl{list-style:none;margin:0;padding:0}
 .tl li{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-top:1px solid var(--line);align-items:baseline}
@@ -136,6 +136,8 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 <div class="top"><h1 id="paneT">お金管理</h1><span id="status">読み込み中…</span></div>
 
 <div id="app">
+
+<section id="dqHome" class="rec" hidden></section>
 
 <!-- ===== ホーム ===== -->
 <div class="pane" data-pane="home">
@@ -270,11 +272,12 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
       <div><label for="bW">財布(円)</label><input id="bW" class="num" inputmode="numeric"></div>
       <div><label for="bB">口座(円)</label><input id="bB" class="num" inputmode="numeric"></div>
     </div>
-    <label class="chk" style="margin-top:10px"><input type="checkbox" id="snDeb"> 今日の引き落としは、もう口座から引かれている</label>
+    <div id="snDebBox" style="margin-top:10px" hidden></div>
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="snInc"> 今日の入金は、まだ口座に入っていない</label>
     <p class="note" id="snapNote"></p>
+    <div id="dqSet" hidden></div>
     <button class="go" type="button" id="bSave" style="margin-top:8px">この残高で計算し直す</button>
-    <p class="note">昨日までの入出金は残高に含まれている扱いです。今日の引き落としは、チェックがなければこれから引かれるものとして予算から引きます。土日祝で引き落としが遅れるときは、「カードの引き落とし」の日付を実際に引かれる日に直してください。</p>
+    <p class="note">昨日までの入出金は残高に含まれている扱いです。今日の引き落としがあるときは、入れた口座残高からもう引かれているかを選んでください。土日祝で引き落としが遅れるときは、「カードの引き落とし」の日付を実際に引かれる日に直してください。</p>
   </details>
 
   <details>
@@ -345,7 +348,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <p class="note">復元する前のデータは1回分だけこの端末に残ります。</p>
   </details>
 </section>
-<p class="note" style="text-align:center">バージョン 2026-12-28</p>
+<p class="note" style="text-align:center">バージョン 2026-12-29</p>
 </div>
 
 <button id="fab" class="go" type="button" hidden>+ 記録</button>
@@ -392,6 +395,10 @@ const lsSet=()=>{try{localStorage.setItem(LS,JSON.stringify({st,exps}))}catch(e)
 /* ---------- calculation ---------- */
 // 残高を更新した当日の分: 引き落としは未反映(snap.debDoneで反映済み)、入金は反映済み(snap.incWaitで未反映)が既定
 const debAhead=s=>s>st.snap.date||(s===st.snap.date&&!st.snap.debDone);
+// 残高更新日の引き落とし。口座残高に反映済みかは残高だけでは分からないので、本人の答え(snap.debSet)があるまで確認を出す
+function debOn(c,s){const r=c.debs.filter(d=>d.date===s&&d.amt+d.extra>0).map(d=>`${st.cards[d.card]?.name||d.card} ${yen(d.amt+d.extra)}`);
+  if(st.subsIn){const x=parse(s),last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate();for(const b of st.subs)if(b.amt>0&&Math.min(b.day,last)===x.getDate())r.push(`${b.name||'サブスク'} ${yen(b.amt)}`)}
+  return r}
 const incAhead=s=>s>st.snap.date||(s===st.snap.date&&!!st.snap.incWait);
 const isCard=e=>!!(st.cards[e.pay]);
 function billFor(e){
@@ -505,6 +512,7 @@ function render(){
     ['− 口座に残す額',-st.floor],['− 残高更新後に記録した現金・口座払い',-c.cash],
   ].map(([k,v])=>`<span>${esc(k)}</span><span>${yen(v)}</span>`).join('')+`<span class="t">使っていい残り</span><span class="t">${yen(c.rem)}</span>`;
   if(!$('settings').contains(document.activeElement))renderSettings();
+  renderDebQ(c);
 }
 function renderPayBy(){
   const [y,m]=pbM.split('-').map(Number);
@@ -544,12 +552,22 @@ function listEditor(el,items,fields,onChange){
     items[i][k]=f.type==='check'?ev.target.checked:f.type==='num'?num(ev.target.value):ev.target.value;onChange()};
   el.onclick=ev=>{const d=ev.target.dataset.del;if(d==null)return;const removed=items.splice(+d,1)[0];onChange(true);toast('削除しました',()=>{items.splice(+d,0,removed);onChange(true)})};
 }
-let snKey='';
+let snKey='',snDebV=null;
+const debBtns=(a,v)=>`<div class="r2 row" style="margin:8px 0">${[['1','もう引かれている'],['0','まだ引かれていない']].map(([k,l])=>`<button type="button" ${a}="${k}" aria-pressed="${v===(k==='1')}">${l}</button>`).join('')}</div>`;
+// 残高更新日の引き落としの確認。ホームは未回答のときだけ、設定ではいつでも変えられる
+function renderDebQ(c){
+  const L=debOn(c,st.snap.date),v=st.snap.debSet?!!st.snap.debDone:null,d=md(st.snap.date);
+  const q=`<p style="margin:0">${d}の引き落とし(${esc(L.join('、'))})は、${d}に入れた口座残高 ${yen(st.snap.bank)} からもう引かれていますか?</p>`+debBtns('data-dq',v);
+  $('dqHome').hidden=!L.length||v!==null;$('dqHome').innerHTML=`<h2>引き落としの確認</h2>${q}<p class="note">いまは「${st.snap.debDone?'もう引かれている':'まだ引かれていない'}」として計算しています。</p>`;
+  $('dqSet').hidden=!L.length;$('dqSet').innerHTML=q;
+  const T=debOn(c,c.T);$('snDebBox').hidden=!T.length;
+  $('snDebBox').innerHTML=`<p style="margin:0">今日の引き落とし(${esc(T.join('、'))})は、上に入れた口座残高からもう引かれていますか?</p>`+debBtns('data-sn',snDebV);
+}
 function renderSettings(){
   // 入力途中の残高やチェックを再描画で消さないよう、基準の残高か日付が変わったときだけ入れ直す
   const sk=JSON.stringify(st.snap)+today();
-  if(sk!==snKey){snKey=sk;const td=st.snap.date===today();$('bW').value=st.snap.wallet;$('bB').value=st.snap.bank;$('snDeb').checked=td&&!!st.snap.debDone;$('snInc').checked=td&&!!st.snap.incWait}
-  $('snapNote').textContent=`いまの計算は ${md(st.snap.date)} 時点の残高(財布 ${yen(st.snap.wallet)} / 口座 ${yen(st.snap.bank)})が基準です。${md(st.snap.date)}の引き落としは${st.snap.debDone?'反映済み':'未反映(これから引く)'}、入金は${st.snap.incWait?'未反映(これから足す)':'反映済み'}として計算しています。`;
+  if(sk!==snKey){snKey=sk;const td=st.snap.date===today();$('bW').value=st.snap.wallet;$('bB').value=st.snap.bank;snDebV=td&&st.snap.debSet&&st.snap.debDone?true:null;$('snInc').checked=td&&!!st.snap.incWait}
+  $('snapNote').textContent=`いまの計算は ${md(st.snap.date)} 時点の残高(財布 ${yen(st.snap.wallet)} / 口座 ${yen(st.snap.bank)})が基準です。${md(st.snap.date)}の${debOn(calc(),st.snap.date).length?`引き落としは${st.snap.debDone?'反映済み':'未反映(これから引く)'}、`:''}入金は${st.snap.incWait?'未反映(これから足す)':'反映済み'}として計算しています。`;
   const save=re=>{saveSt();if(re)renderSettings();render()};
   listEditor($('incL'),st.incomes,[{k:'date',l:'入金日',type:'date'},{k:'amt',l:'金額',type:'num'},{k:'memo',l:'メモ'}],save);
   const cardOpts=Object.entries(st.cards).map(([k,c])=>[k,c.name]);
@@ -643,7 +661,11 @@ $('fab').onclick=()=>{showTab('home',true);$('addF').scrollIntoView({behavior:ma
 $('pmP').onclick=()=>{pbM=ymAdd(pbM,-1);renderPayBy()};
 $('pmN').onclick=()=>{pbM=ymAdd(pbM,1);renderPayBy()};
 $('more').onclick=()=>{histN+=30;renderHist()};
-$('bSave').onclick=()=>{const old=JSON.parse(JSON.stringify(st.snap));st.snap={date:today(),at:Date.now(),wallet:num($('bW').value),bank:num($('bB').value),debDone:$('snDeb').checked,incWait:$('snInc').checked};saveSt();renderSettings();render();toast('残高を更新しました',()=>{st.snap=old;saveSt();renderSettings();render()})};
+const dqPick=ev=>{const v=ev.target.dataset.dq;if(v==null)return;const old=st.snap;st.snap={...old,debDone:v==='1',debSet:true};saveSt();renderSettings();render();toast(v==='1'?'引き落とし済みとして計算し直しました':'これから引かれる分として計算します',()=>{st.snap=old;saveSt();renderSettings();render()})};
+$('dqHome').onclick=$('dqSet').onclick=dqPick;
+$('snDebBox').onclick=ev=>{const v=ev.target.dataset.sn;if(v==null)return;snDebV=v==='1';renderDebQ(calc())};
+$('bSave').onclick=()=>{const ask=debOn(calc(),today()).length>0;if(ask&&snDebV===null){toast('今日の引き落としが済んでいるか選んでください');$('snDebBox').scrollIntoView({block:'center'});return}
+  const old=JSON.parse(JSON.stringify(st.snap));st.snap={date:today(),at:Date.now(),wallet:num($('bW').value),bank:num($('bB').value),debDone:ask&&snDebV,debSet:ask,incWait:$('snInc').checked};saveSt();renderSettings();render();toast('残高を更新しました',()=>{st.snap=old;saveSt();renderSettings();render()})};
 $('wSave').onclick=()=>{if(!st)return;const v=$('wFix').value.trim();if(v===''){$('wFix').focus();return}const old=st.wsnap?{...st.wsnap}:null;st.wsnap={at:Date.now(),amt:num(v)};$('wFix').value='';saveSt();render();toast('財布の中身を '+yen(st.wsnap.amt)+' にしました',()=>{if(old)st.wsnap=old;else delete st.wsnap;saveSt();render()})};
 $('incAdd').onclick=()=>{st.incomes.push({id:uid(),date:today(),amt:0,memo:''});saveSt();renderSettings();render()};
 $('debAdd').onclick=()=>{st.debits.push({id:uid(),date:today(),card:'rakuten',amt:0,memo:'',fixed:false});saveSt();renderSettings();render()};
